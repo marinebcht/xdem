@@ -21,6 +21,7 @@ test for schema files
 """
 
 import logging
+from typing import Any
 
 import pyproj
 
@@ -313,44 +314,39 @@ def test_topo_without_terrain_attributes_in_config(get_topo_config_test):
     assert doc["terrain_attributes"] == ["hillshade", "slope", "max_curvature"]
 
 
+@pytest.mark.parametrize("workflow", ["topo", "accuracy"])
 @pytest.mark.parametrize(
-    "scalability, error",
+    "execution, error",
     [
         (None, None),
-        ({"multiprocess": None}, None),
-        ({"multiprocess": {"chunk_size": 10}}, None),
-        ({"multiprocess": {"chunk_size": None}}, "null value not allowed"),
-        ({"multiprocess": {"chunk_size": 0}}, "min value is 1"),
-        ({"multiprocess": {"chunk_size": "aaa"}}, "must be of integer type"),
-        ({"multiprocess": {"xxx": 10}}, "unknown field"),
-        ({"multiprocess": {"chunk_size": 10, "nb_workers": None}}, None),
-        ({"multiprocess": {"chunk_size": 10, "nb_workers": 4}}, None),
-        ({"multiprocess": {"chunk_size": 10, "nb_workers": 0}}, "min value is 1"),
-        ({"multiprocess": {"chunk_size": 10, "nb_workers": "aaaa"}}, "must be of integer type"),
-        ({"multiprocess": {"nb_workers": 4}}, "required field"),
-        ({"dask": None}, None),
-        ({"dask": {"chunks": None}}, None),
-        ({"dask": {"chunks": {"x": 1, "y": 1}}}, None),
-        ({"dask": {"chunks": {"x": None, "y": 1}}}, "null value not allowed"),
-        ({"dask": {"chunks": {"x": 0, "y": 1}}}, "min value is 1"),
-        ({"dask": {"chunks": {"x": "aaa", "y": 1}}}, "must be of integer type"),
-        ({"dask": {"chunks": {"x": 1, "y": None}}}, "null value not allowed"),
-        ({"dask": {"chunks": {"x": 1, "y": 0}}}, "min value is 1"),
-        ({"dask": {"chunks": {"x": 1, "y": "aaa"}}}, "must be of integer type"),
-        ({"dask": {"chunks": {"x": 1, "y": 1, "xxx": None}}}, "unknown field"),
-        ({"dask": {"xxx": None}}, "unknown field"),
-        ({"multiprocess": {"chunk_size": 10}, "dask": {"chunks": None}}, "Cannot use Multiprocessing"),
-        # test import dask
+        ({"backend": "dask", "chunks": {"raster": [20, 30]}, "n_workers": 4}, None),
+        ({"chunks": {"raster": [20, 30]}}, None),
+        ({"backend": "multiprocessing", "chunks": {"raster": [20, 30]}}, "unallowed value"),
+        ({}, "required field"),
+        ({"backend": "other", "chunks": {"raster": [1, 1]}}, "unallowed value"),
+        ({"backend": "dask", "chunks": {"raster": [0, 1]}}, "min value is 1"),
+        ({"backend": "dask", "chunks": {"raster": [1]}}, "min length"),
+        ({"backend": "dask", "chunks": {"raster": [1, 1, 1]}}, "max length"),
+        ({"backend": "dask", "chunks": {"raster": [1, "a"]}}, "must be of integer type"),
+        ({"backend": "dask", "chunks": {"raster": [1, 1]}, "n_workers": 0}, "min value is 1"),
+        ({"backend": "dask"}, "chunks.*required field"),
+        ({"backend": "dask", "chunks": None}, "chunks.*null value not allowed"),
+        ({"backend": "dask", "chunks": {}}, "raster.*required field"),
+        ({"backend": "dask", "chunks": {"raster": None}}, "raster.*null value not allowed"),
     ],
 )
-def test_scalability(get_topo_inputs_config_list, scalability, error, caplog, assert_and_allow_log):
+def test_configure_execution(workflow, execution, error, get_topo_inputs_config_list, get_accuracy_inputs_test):
+    schema: dict[str, Any]
+    if workflow == "topo":
+        config = {"inputs": get_topo_inputs_config_list[0]}
+        schema = schemas.TOPO_SCHEMA
+    else:
+        config = get_accuracy_inputs_test
+        schema = schemas.ACCURACY_SCHEMA
 
-    topo_conf = dict()
-    topo_conf["inputs"] = get_topo_inputs_config_list[0]
-    topo_conf["scalability"] = scalability
-
+    config["execution"] = execution
     if error is None:
-        _ = schemas.validate_configuration(topo_conf, schemas.TOPO_SCHEMA)
+        schemas.validate_configuration(config, schema)
     else:
         with pytest.raises(ValueError, match=error):
-            _ = schemas.validate_configuration(topo_conf, schemas.TOPO_SCHEMA)
+            schemas.validate_configuration(config, schema)

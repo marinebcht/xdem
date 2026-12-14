@@ -25,6 +25,7 @@ from typing import Any, Dict
 import geoutils as gu
 import pandas as pd
 import pytest
+from rasterio import Affine
 
 import xdem
 from xdem.workflows import Accuracy
@@ -84,7 +85,7 @@ def test__get_stats(
 
 @pytest.mark.parametrize("level", [1, 2])
 @pytest.mark.parametrize("generate_pdf", [True, False])
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_run(
     get_accuracy_inputs_test: Dict[str, Any],
     tmp_path: Path,
@@ -98,7 +99,7 @@ def test_run(
 
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path), "level": level, "generate_pdf": generate_pdf}
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
     workflows = Accuracy(user_config)
     workflows.run()
 
@@ -158,7 +159,7 @@ def test_run(
 
 @pytest.mark.parametrize("level", [1, 2])
 @pytest.mark.parametrize("generate_pdf", [True, False])
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_run_without_coreg(
     get_accuracy_inputs_test: Dict[str, Any],
     tmp_path: Path,
@@ -173,7 +174,7 @@ def test_run_without_coreg(
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path), "level": level, "generate_pdf": generate_pdf}
     user_config["coregistration"] = {"process": False}
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
     workflows = Accuracy(user_config)
     workflows.run()
 
@@ -227,7 +228,7 @@ def test_run_without_coreg(
         (False, None, "reference_elev", "same shape, transform and CRS"),
     ],
 )
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_run_prepare_datas(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, config: Any, execution: Any
 ) -> None:
@@ -240,7 +241,7 @@ def test_run_prepare_datas(
     user_config["outputs"] = {"path": str(tmp_path), "level": 2}
     user_config["coregistration"] = {"process": process}
     user_config["inputs"]["sampling_grid"] = sampling_grid
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
 
     if dem_to_crop is not None:
         dem = xdem.DEM(user_config["inputs"][dem_to_crop]["path_to_elev"])
@@ -286,7 +287,7 @@ def test_run_prepare_datas(
         ("to_be_aligned_elev", "to_be_aligned_elev"),
     ],
 )
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_prepare_datas_with_overlap(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, config: Dict[str, Any], execution: Dict[str, Any]
 ) -> None:
@@ -294,7 +295,7 @@ def test_prepare_datas_with_overlap(
 
     sampling_grid, dem_to_crop = config
     user_config = get_accuracy_inputs_test
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
 
     # Save path before crop(s)
     original_ref_path = user_config["inputs"]["reference_elev"]["path_to_elev"]
@@ -370,7 +371,7 @@ def test_prepare_datas_with_overlap(
 
 @pytest.mark.parametrize("process", [True, False])
 @pytest.mark.parametrize("sampling_grid", ["reference_elev", "to_be_aligned_elev"])
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_no_overlap(
     get_accuracy_inputs_test: Dict[str, Any],
     tmp_path: Path,
@@ -396,7 +397,6 @@ def test_no_overlap(
     tba_dem.to_file(tmp_path / "tba_cropped.tif")
     user_config["inputs"]["to_be_aligned_elev"]["path_to_elev"] = str(tmp_path / "tba_cropped.tif")
 
-    print(user_config)
     workflows = Accuracy(user_config)
     if process:
         msg_error = "methods rely on elevation differencing"
@@ -415,7 +415,7 @@ def test_no_overlap(
         (False, False),
     ],
 )
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_mask(
     tmp_path: Path,
     get_accuracy_inputs_test: Dict[str, Any],
@@ -428,7 +428,7 @@ def test_mask(
     user_config = get_accuracy_inputs_test
     masked_ref, masked_tba = masked
     user_config["outputs"] = {"path": str(tmp_path), "level": 2}
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
 
     ref_dem_path = xdem.examples.get_path_test("longyearbyen_ref_dem")
     tba_dem_path = xdem.examples.get_path_test("longyearbyen_tba_dem")
@@ -492,7 +492,7 @@ def test_mask(
 # @pytest.mark.parametrize("vcrs_second_step", [[None, "EGM96"],["EGM96", None]])
 @pytest.mark.parametrize("sampling_grid_first_step", ["reference_elev", "to_be_aligned_elev"])
 # @pytest.mark.parametrize("sampling_grid_second_step", ["reference_elev", "to_be_aligned_elev"])
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_vcrs_change(
     tmp_path: Path,
     get_accuracy_inputs_test: Dict[str, Any],
@@ -503,7 +503,7 @@ def test_vcrs_change(
     user_config = get_accuracy_inputs_test
     user_config["inputs"]["reference_elev"]["force_vcrs"] = vcrs_first_step[0]
     user_config["inputs"]["to_be_aligned_elev"]["force_vcrs"] = vcrs_first_step[1]
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
 
     ref = xdem.DEM(user_config["inputs"]["reference_elev"]["path_to_elev"])
     ref.set_vcrs("Ellipsoid")
@@ -523,3 +523,29 @@ def test_vcrs_change(
     assert xdem.DEM(Path(tmp_path / "rasters" / "reference_elev_reprojected.tif")).vcrs == vcrs_res
     assert xdem.DEM(Path(tmp_path / "rasters" / "to_be_aligned_elev_reprojected.tif")).vcrs == vcrs_res
     assert xdem.DEM(Path(tmp_path / "rasters" / "aligned_elev.tif")).vcrs == vcrs_res
+
+
+@pytest.mark.parametrize("difference", ["shape", "transform", "crs"])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
+def test_no_sampling_grid_requires_matching_grids(
+    get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, difference: str, execution: Any
+) -> None:
+    config = get_accuracy_inputs_test
+    config["outputs"] = {"path": str(tmp_path), "level": 1, "generate_pdf": False}
+    config["coregistration"] = {"process": False}
+    config["inputs"]["sampling_grid"] = None
+    config["execution"] = execution
+
+    dem = xdem.DEM(config["inputs"]["reference_elev"]["path_to_elev"])
+    if difference == "shape":
+        rows, cols = dem.shape
+        dem = dem.icrop((0, 0, cols - 3, rows - 3))
+    elif difference == "transform":
+        dem.set_transform(dem.transform * Affine.translation(1, 0))
+    else:
+        dem.set_crs(4326)
+    dem.to_file(tmp_path / "different_dem.tif")
+    config["inputs"]["to_be_aligned_elev"]["path_to_elev"] = str(tmp_path / "different_dem.tif")
+
+    with pytest.raises(ValueError, match="same shape, transform and CRS"):
+        Accuracy(config).run()

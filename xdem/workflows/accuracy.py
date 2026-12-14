@@ -86,16 +86,11 @@ class Accuracy(Workflows):
 
         :return vmin, vmax: to plot elevation data with the same scale
         """
-        if "scalability" in self.config:
-            dask = self.config["scalability"]["dask"]
-        else:
-            dask = None
-
         self.reference_elev, ref_mask, ref_mask_path = self.load_dem(
-            self.config["inputs"].get("reference_elev", None), dask=dask
+            self.config["inputs"].get("reference_elev", None), dask=self.dask
         )
         self.to_be_aligned_elev, tba_mask, tba_path_mask = self.load_dem(
-            self.config["inputs"]["to_be_aligned_elev"], dask=dask
+            self.config["inputs"]["to_be_aligned_elev"], dask=self.dask
         )
         if self.reference_elev is None:
             self.reference_elev = self._get_reference_elevation()
@@ -115,7 +110,7 @@ class Accuracy(Workflows):
         if ref_mask is not None or tba_mask is not None:
             if ref_mask is not None:
                 inlier_mask_crop = (
-                    ref_mask.reproject(self.reference_elev).crop(self.reference_elev)
+                    ref_mask.reproject(self.reference_elev, silent=True).crop(self.reference_elev)
                     if isinstance(ref_mask, Raster)
                     else ref_mask.dem.reproject(self.reference_elev.dem).dem.crop(self.reference_elev.dem)
                 )
@@ -123,9 +118,11 @@ class Accuracy(Workflows):
 
             if tba_mask is not None:
                 inlier_mask_crop = (
-                    tba_mask.reproject(self.to_be_aligned_elev).crop(self.to_be_aligned_elev)
+                    tba_mask.reproject(self.to_be_aligned_elev, silent=True).crop(self.to_be_aligned_elev)
                     if isinstance(tba_mask, Raster)
-                    else tba_mask.dem.reproject(self.to_be_aligned_elev.dem).dem.crop(self.to_be_aligned_elev.dem)
+                    else tba_mask.dem.reproject(self.to_be_aligned_elev.dem, silent=True).dem.crop(
+                        self.to_be_aligned_elev.dem
+                    )
                 )
                 self.to_be_aligned_elev.data = np.where(inlier_mask_crop.data, self.to_be_aligned_elev.data, np.nan)
             toolbox.generate_plot(
@@ -212,27 +209,37 @@ class Accuracy(Workflows):
 
         sampling_grid = self.config["inputs"]["sampling_grid"]
 
-        ref = self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem
-        tba = self.to_be_aligned_elev if isinstance(self.to_be_aligned_elev, Raster) else self.to_be_aligned_elev.dem
+        ref = self.reference_elev
+        tba = self.to_be_aligned_elev
+        ref_raster = self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem
+        tba_raster = (
+            self.to_be_aligned_elev if isinstance(self.to_be_aligned_elev, Raster) else self.to_be_aligned_elev.dem
+        )
 
         # Reprojection
         if sampling_grid == "reference_elev":
-            crs_utm = ref.get_metric_crs()
+            crs_utm = ref_raster.get_metric_crs()
         else:
-            crs_utm = tba.get_metric_crs()
+            crs_utm = tba_raster.get_metric_crs()
 
         logging.info("Computing reprojection")
         if not crs_utm.is_geographic:
             logging.info(f"CRS not geographic: data reprojection with {crs_utm}")
-            self.to_be_aligned_elev = tba.reproject(crs=crs_utm)
-            self.reference_elev = ref.reproject(crs=crs_utm)
+            tba = tba_raster.reproject(crs=crs_utm)
+            ref = ref_raster.reproject(crs=crs_utm)
+
+        ref_raster = ref if isinstance(ref, Raster) else ref.dem
+        tba_raster = tba if isinstance(tba, Raster) else tba.dem
 
         if sampling_grid == "reference_elev":
-            self.to_be_aligned_elev = tba.reproject(self.reference_elev, silent=True)
+            tba = tba_raster.reproject(ref, silent=True)
         elif sampling_grid == "to_be_aligned_elev":
-            self.reference_elev = ref.reproject(self.to_be_aligned_elev, silent=True)
+            ref = ref_raster.reproject(tba, silent=True)
 
-        if not ref.stats("validcount") or not tba.stats("validcount"):
+        ref_raster = ref if isinstance(ref, Raster) else ref.dem
+        tba_raster = tba if isinstance(tba, Raster) else tba.dem
+
+        if not ref_raster.stats("validcount") or not tba_raster.stats("validcount"):
             msg_error = "Reference and to-be-aligned elevation datasets do not overlap horizontally. "
             if self.compute_coreg:
                 msg_error += (
@@ -248,29 +255,25 @@ class Accuracy(Workflows):
 
         # Intersection
         logging.info("Computing intersection")
-        coord_intersection = ref.intersection(tba)
+        coord_intersection = ref_raster.intersection(tba_raster)
 
         if sampling_grid == "reference_elev":
-            self.to_be_aligned_elev = (
-                self.to_be_aligned_elev.crop(coord_intersection)
-                if isinstance(self.to_be_aligned_elev, Raster)
-                else self.to_be_aligned_elev.dem.crop(coord_intersection)
-            )
+            tba = tba_raster.crop(coord_intersection)
+            self.reference_elev = ref
+            self.to_be_aligned_elev = tba
             toolbox.generate_plot(
-                self.to_be_aligned_elev if isinstance(self.to_be_aligned_elev, Raster) else self.to_be_aligned_elev.dem,
+                tba if isinstance(tba, Raster) else tba.dem,
                 title="Preprocessed to-be-aligned elevation",
                 file_path=self.outputs_folder / "plots" / "preprocessed_to_be_aligned_elev_map.png",
                 vmin=vmin,
                 vmax=vmax,
             )
         else:
-            self.reference_elev = (
-                self.reference_elev.crop(coord_intersection)
-                if isinstance(self.reference_elev, Raster)
-                else self.reference_elev.dem.crop(coord_intersection)
-            )
+            ref = ref_raster.crop(coord_intersection)
+            self.reference_elev = ref
+            self.to_be_aligned_elev = tba
             toolbox.generate_plot(
-                self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem,
+                ref if isinstance(ref, Raster) else ref.dem,
                 title="Preprocessed reference elevation",
                 file_path=self.outputs_folder / "plots" / "preprocessed_reference_elev_map.png",
                 vmin=vmin,
@@ -307,7 +310,10 @@ class Accuracy(Workflows):
 
         :return: None
         """
+        with self.execution_context():
+            self._run()
 
+    def _run(self) -> None:
         t0 = time.time()
 
         vmin, vmax = self._load_data()
@@ -315,6 +321,13 @@ class Accuracy(Workflows):
         # Reprojection step
         if "sampling_grid" in self.config["inputs"]:
             self._prepare_datas(vmin, vmax)
+        else:
+            ref = self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem
+            if not ref.georeferenced_grid_equal(self.to_be_aligned_elev):
+                raise ValueError(
+                    "Reference and to-be-aligned elevation datasets must have the same shape, transform and CRS "
+                    "when no sampling grid is specified."
+                )
 
         if self.compute_coreg:
             # Coregistration step

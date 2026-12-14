@@ -90,7 +90,8 @@ def test_init_topo_workflow(get_topo_inputs_config_list, tmp_path):
     """
     Test initialization of topo class
     """
-    user_config = get_topo_inputs_config_list[0]
+    user_config = dict()
+    user_config["inputs"] = get_topo_inputs_config_list[0]
     workflows = Topo(user_config)
 
     assert isinstance(workflows, Workflows)
@@ -104,7 +105,7 @@ def test_init_topo_workflow(get_topo_inputs_config_list, tmp_path):
     "attributes",
     [None, ["slope", "aspect"], {"hillshade": {"method": "ZevenbergThorne", "azimuth": 90}}],
 )
-@pytest.mark.parametrize("execution", [None, {"dask": {"chunks": {"x": 200, "y": 200}}}])
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_run(tmp_path, level, attributes, nb_inputs, get_topo_inputs_config_list, generate_pdf, execution):
     """
     Test run function with all the outputs generation
@@ -118,7 +119,7 @@ def test_run(tmp_path, level, attributes, nb_inputs, get_topo_inputs_config_list
         user_config["inputs"] = get_topo_inputs_config_list[:nb_inputs]
     user_config["outputs"] = {"path": str(tmp_path), "level": level, "generate_pdf": generate_pdf}
     user_config["terrain_attributes"] = attributes
-    user_config["scalability"] = execution
+    user_config["execution"] = execution
 
     workflows = Topo(user_config)
     workflows.run()
@@ -244,7 +245,7 @@ def test_run_dico_to_show(get_topo_inputs_config_list, nb_inputs, tmp_path):
             dem.load()
             inlier_mask = ~ref_mask.create_mask(dem)
             dem.set_mask(~inlier_mask)
-        res = toolbox.floats_process(dem.stats(MIN_STATS))
+        res = toolbox.recursive_format_values(dem.stats(MIN_STATS))
         assert workflows.dico_to_show[k][2][1] == {_ALIAS.get(key): res[key] for key in res.keys()}
 
 

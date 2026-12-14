@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 import geoutils as gu
+import numpy as np
 import pytest
 import rasterio
 import xarray as xr
@@ -92,23 +93,51 @@ def test_create_output_dir(
 
 
 def test_configure_execution(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
-    """Test configuration for the scalability mode."""
+    """Test configuration for the execution mode."""
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
     user_config["outputs"] = {"path": str(tmp_path)}
-    user_config["scalability"] = None
+    user_config["execution"] = None
     workflow = Topo(user_config)
-    workflow.configure_execution()
-    workflow.configure_execution()
     assert workflow.dask is None
     assert workflow.mp_config is None
 
-    user_config["scalability"] = {"dask": {"chunks": {"x": 20, "y": 30}}}
+    user_config["execution"] = {"backend": "dask", "chunks": {"raster": [30, 20]}}
     workflow = Topo(user_config)
-    workflow.configure_execution()
     assert workflow.dask is not None
-    assert workflow.dask["chunks"] == {"x": 20, "y": 30, "band": 1}
+    assert workflow.dask["chunks"] == {"x": 20, "y": 30}
     assert workflow.mp_config is None
+
+
+@pytest.mark.parametrize("workflow_type", [Topo, Accuracy])
+@pytest.mark.parametrize("workers", [None, 2])
+def test_execution_context_limits_workers(
+    workflow_type: type[Topo] | type[Accuracy],
+    workers: int | None,
+    get_topo_inputs_config_list: list[dict[str, str]],
+    get_accuracy_inputs_test: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    import dask
+
+    config = dict()
+    config["inputs"] = get_topo_inputs_config_list[:1] if workflow_type is Topo else get_accuracy_inputs_test["inputs"]
+    config["outputs"] = {"path": str(tmp_path), "generate_pdf": False}
+    config["execution"] = {"backend": "dask", "chunks": {"raster": [25, 26]}, "n_workers": workers}
+
+    with dask.config.set(num_workers=4):
+        workflow = workflow_type(config)
+        assert dask.config.get("num_workers") == 4
+
+        with workflow.execution_context():
+            assert dask.config.get("num_workers") == (workers if workers is not None else 4)
+        assert dask.config.get("num_workers") == 4
+
+        with pytest.raises(RuntimeError, match="run failed"):
+            with workflow.execution_context():
+                assert dask.config.get("num_workers") == (workers if workers is not None else 4)
+                raise RuntimeError("run failed")
+        assert dask.config.get("num_workers") == 4
 
 
 @pytest.mark.parametrize(
@@ -263,7 +292,10 @@ def test_pipeline_topo_default_values(get_topo_inputs_config_list: list[dict[str
 
     assert pipeline_topo_test["statistics"] == MIN_STATS
     assert pipeline_topo_test["terrain_attributes"] == TERRAIN_ATTRIBUTES_DEFAULT
-    assert pipeline_topo_test["outputs"] == COMPLETE_CONFIG_TOPO["outputs"]
+    outputs = {key: value for key, value in pipeline_topo_test["outputs"].items() if key != "path"}
+    expected_outputs = {key: value for key, value in COMPLETE_CONFIG_TOPO["outputs"].items() if key != "path"}
+    assert outputs == expected_outputs
+    assert pipeline_topo_test["outputs"]["path"] == str(tmp_path)
 
 
 @pytest.mark.parametrize(
@@ -419,12 +451,13 @@ def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
     # path_to_mask = shapefile alias
     config_dem["path_to_mask"] = "longyearbyen_glacier_outlines"
     _, inlier_mask, mask_path = Workflows.load_dem(config_dem, chunks)
+    assert inlier_mask is not None
+    assert mask_path == xdem.examples.get_path("longyearbyen_glacier_outlines")
     assert (
         inlier_mask.raster_equal(~gu.Vector(mask_path).create_mask(inlier_mask))
         if chunks is None
         else inlier_mask.rst.raster_equal(~gu.Vector(mask_path).create_mask(inlier_mask))
     )
-    assert mask_path == xdem.examples.get_path("longyearbyen_glacier_outlines")
 
     # path_to_mask = raster path, fitting dem
     mask = ~gu.Vector(mask_path).create_mask(reference_dem)
@@ -441,8 +474,17 @@ def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
     config_dem["path_to_mask"] = str(tmp_path / "mask_crop.tif")
     _, inlier_mask, mask_path = Workflows.load_dem(config_dem, chunks)
     assert inlier_mask is not None
-    expected_mask = ~gu.Vector(tmp_path / "mask_crop.tif").create_mask(inlier_mask)
-    assert inlier_mask.raster_equal(expected_mask) if chunks is None else inlier_mask.rst.raster_equal(expected_mask)
+    mask_crop = mask_crop.reproject(reference_dem, silent=True)
+    expected = np.ma.filled(mask_crop.data, True)
+    if chunks is None:
+        actual = np.ma.filled(inlier_mask.data, False)
+        assert inlier_mask.georeferenced_grid_equal(mask_crop)
+    else:
+        actual = np.ma.filled(inlier_mask.rst.data, False)
+        assert inlier_mask.rst.georeferenced_grid_equal(mask_crop)
+    assert actual.dtype == np.dtype(bool)
+    np.testing.assert_array_equal(actual, expected)
+
     assert mask_path == config_dem["path_to_mask"]
 
     # path_to_mask  = raster that not exists
@@ -461,3 +503,19 @@ def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
     config_dem["path_to_mask"] = str(tmp_path / "example.txt")
     with pytest.raises(ValueError, match="not recognised as a mask"):
         Workflows.load_dem(config_dem, chunks)
+
+
+def test_dask_raster_chunks(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
+    execution = {"backend": "dask", "chunks": {"raster": [25, 26]}, "n_workers": 2}
+    config: dict[str, Any] = {}
+    config["inputs"] = get_topo_inputs_config_list[0]
+    config["outputs"] = {"path": str(tmp_path), "generate_pdf": False}
+    config["execution"] = execution
+
+    workflow = Topo(config)
+    dem, inlier_mask, mask_path = Workflows.load_dem(config["inputs"], workflow.dask)
+    assert dem.chunksizes["y"][0] == 25
+    assert dem.chunksizes["x"][0] == 26
+    assert inlier_mask is not None
+    assert inlier_mask.chunksizes["y"][0] == 25
+    assert inlier_mask.chunksizes["x"][0] == 26

@@ -22,10 +22,12 @@ Workflow class
 import logging
 import os
 from abc import ABC, abstractmethod
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
 import geoutils as gu
+import numpy as np
 import pyogrio.errors
 import rasterio.errors
 from geoutils import Raster
@@ -100,6 +102,7 @@ class Workflows(ABC):
             )
 
         self.config = validate_configuration(config_not_verify, self.schema)
+        self.configure_execution()
         self.level = self.config["outputs"]["level"]
 
         # If output folder was forced by user CLI argument, override the one in the config file
@@ -127,28 +130,25 @@ class Workflows(ABC):
             Path(self.outputs_folder / folder).mkdir(parents=True, exist_ok=True)
 
     def configure_execution(self) -> None:
-        """Configure Dask or multiprocessing from the workflow settings."""
+        """Configure Dask from the workflow settings."""
         self.dask = None
         self.mp_config = None
 
-        if self.config.get("scalability", None) is not None:
-            sca = self.config["scalability"]
-            self.dask = sca.get("dask", None)
+        execution = self.config.get("execution")
+        if not execution or execution["backend"] != "dask":
+            return
 
-            if self.dask is None:
-                from geoutils.multiproc import MultiprocConfig
+        rows, cols = execution["chunks"]["raster"]
+        self.dask = {"chunks": {"y": rows, "x": cols}}
 
-                chunk_size = sca["multiprocess"]["chunk_size"]
-                nb_workers = sca["multiprocess"].get("nb_workers", None)
-                from geoutils.raster import ClusterGenerator
+    def execution_context(self) -> Any:
+        """Temporarily limit Dask workers for this workflow."""
+        execution = self.config.get("execution")
+        if execution and self.dask is not None and execution.get("n_workers") is not None:
+            import dask
 
-                cluster = None
-                if nb_workers:
-                    cluster = ClusterGenerator("multi", nb_workers)
-                self.mp_config = MultiprocConfig(chunk_size=chunk_size, cluster=cluster)
-            else:
-                self.mp_config = None
-                self.dask["chunks"]["band"] = 1
+            return dask.config.set(num_workers=execution["n_workers"])
+        return nullcontext()
 
     class NoAliasDumper(SafeDumper):  # type: ignore
         """
@@ -264,14 +264,22 @@ class Workflows(ABC):
                         inlier_mask = gu.open_raster(
                             mask_path, chunks=chunks, downsample=config_dem.get("downsample", 1)
                         )
-                        data = da.ma.filled(inlier_mask.rst.data, 0)
-                        inlier_mask.rst.data = da.where(da.isnan(data), False, data != 0)
+                        # Reproject as floats to support missing values.
+                        inlier_mask.rst.data = inlier_mask.rst.data.astype("float32")
+                        if inlier_mask.rst.nodata is None:
+                            inlier_mask.rst.set_nodata(np.nan, update_array=False, update_mask=False)
+                        inlier_mask = inlier_mask.rst.reproject(dem, nodata=np.nan, resampling="nearest", silent=True)
+
+                        # Nonzero, missing and out-of-bounds pixels are kept.
+                        data = da.ma.filled(inlier_mask.rst.data, 1)
+                        inlier_mask.rst.data = ~da.isfinite(data) | (data != 0)
                         inlier_mask.rst.set_nodata(None, update_array=False, update_mask=False)
-                        inlier_mask = inlier_mask.rst.reproject(dem, silent=True)
+
                     else:
-                        inlier_mask = Raster(mask_path).astype(bool)
-                        inlier_mask.data = inlier_mask.data.filled(False)
-                        inlier_mask = inlier_mask.reproject(dem, silent=True)
+                        inlier_mask = Raster(mask_path).astype("float32")
+                        inlier_mask = inlier_mask.reproject(dem, nodata=np.nan, resampling="nearest", silent=True)
+                        data = np.ma.filled(inlier_mask.data, 1)
+                        inlier_mask.data = ~np.isfinite(data) | (data != 0)
 
                 except rasterio.errors.RasterioIOError as raster_error:
                     raise ValueError(

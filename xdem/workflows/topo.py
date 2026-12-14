@@ -79,11 +79,7 @@ class Topo(Workflows):
         :param input: input info (dict) to load
         :return: None
         """
-        if "scalability" in self.config:
-            dask = self.config["scalability"]["dask"]
-        else:
-            dask = None
-        self.dem, self.inlier_mask, path_to_mask = self.load_dem(input, dask)
+        self.dem, self.inlier_mask, path_to_mask = self.load_dem(input, dask=self.dask)
 
         toolbox.generate_plot(
             self.dem if isinstance(self.dem, Raster) else self.dem.dem,
@@ -92,17 +88,10 @@ class Topo(Workflows):
         )
 
         if self.inlier_mask is not None:
-            if isinstance(self.inlier_mask, Raster):
-                inlier_mask = self.inlier_mask.reproject(self.dem, silent=True)
-                inlier_mask = inlier_mask.crop(self.dem)
-            else:
-                inlier_mask = self.inlier_mask.rst.reproject(self.dem.dem, silent=True)
-                inlier_mask = inlier_mask.rst.crop(self.dem.dem)
-
             if isinstance(self.dem, Raster):
-                self.dem.set_mask(~inlier_mask)
+                self.dem.set_mask(~self.inlier_mask)
             else:
-                self.dem.dem.data = np.where(inlier_mask.rst.data, self.dem.dem.data, np.nan)
+                self.dem.dem.data = np.where(self.inlier_mask.rst.data, self.dem.dem.data, np.nan)
 
             toolbox.generate_plot(
                 self.dem if isinstance(self.dem, Raster) else self.dem.dem,
@@ -115,7 +104,10 @@ class Topo(Workflows):
         Run function for the topography workflow.
         :return: None
         """
+        with self.execution_context():
+            self._run()
 
+    def _run(self) -> None:
         t0 = time.time()
         self.dico_to_show = []
         general_output = self.outputs_folder
@@ -134,7 +126,6 @@ class Topo(Workflows):
                 logging.info(f"Elevation input #{k}")
 
             self.create_output_dir()
-            self.configure_execution()
             self._load_data(input)
 
             # Global information
@@ -218,10 +209,6 @@ class Topo(Workflows):
             html += "<tr><th>Information</th><th>Value</th></tr>\n"
             for key, val in dictionary.items():
                 if "statistics" in title.lower():
-                    print("ici")
-                    print(val, key)
-                    print("ici")
-                    print(toolbox.format_values(val, key))
                     html += f"<tr><td>{key}</td><td>{toolbox.format_values(val, key)}</td></tr>\n"
                 else:
                     html += f"<tr><td>{key}</td><td>{val}</td></tr>\n"
