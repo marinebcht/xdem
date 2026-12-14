@@ -44,18 +44,14 @@ pytest.importorskip("cerberus")
 
 
 def files_load_data(input, tmp_path):
-    """
-    Check outputs of load_data function
-    """
+    """Check outputs of load_data function."""
     assert Path(tmp_path / "plots").joinpath("elev_map.png").exists()
     if "path_to_mask" in input:
         assert Path(tmp_path / "plots").joinpath("masked_elev_map.png").exists()
 
 
 def files_attributes(workflows, level, attributes, tmp_path):
-    """
-    Check outputs of generatate attributes function
-    """
+    """Check outputs of generatate attributes function."""
     if isinstance(attributes, list):
         for attr in attributes:
             if attributes:
@@ -76,9 +72,7 @@ def files_attributes(workflows, level, attributes, tmp_path):
 
 
 def files_report(generate_pdf, tmp_path):
-    """
-    Check report outputs
-    """
+    """Check report outputs."""
     assert Path(tmp_path).joinpath("report.html").exists()
     if generate_pdf:
         assert Path(tmp_path).joinpath("report.pdf").exists()
@@ -87,9 +81,7 @@ def files_report(generate_pdf, tmp_path):
 
 
 def test_init_topo_workflow(get_topo_inputs_config_list, tmp_path):
-    """
-    Test initialization of topo class
-    """
+    """Test initialization of topo class."""
     user_config = dict()
     user_config["inputs"] = get_topo_inputs_config_list[0]
     workflows = Topo(user_config)
@@ -107,11 +99,7 @@ def test_init_topo_workflow(get_topo_inputs_config_list, tmp_path):
 )
 @pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
 def test_run(tmp_path, level, attributes, nb_inputs, get_topo_inputs_config_list, generate_pdf, execution):
-    """
-    Test run function with all the outputs generation
-
-    NB: nb_inputs = -1 is when "input" is a dict
-    """
+    """Test run function with all the outputs generation (nb_inputs = -1 is when "input" is not a list)."""
     user_config = dict()
     if nb_inputs == -1:
         user_config["inputs"] = get_topo_inputs_config_list[0]
@@ -171,12 +159,7 @@ def test_run(tmp_path, level, attributes, nb_inputs, get_topo_inputs_config_list
 
 @pytest.mark.parametrize("nb_inputs", [-1, 1, 2])
 def test_run_dico_to_show(get_topo_inputs_config_list, nb_inputs, tmp_path):
-    """
-    Test run function and dico_to_show values
-
-    NB: nb_inputs = -1 is when "input" is a dict
-    """
-
+    """Test run function and dico_to_show values (nb_inputs = -1 is when "input" is not a list)."""
     user_config = dict()
     if nb_inputs == -1:
         user_config["inputs"] = get_topo_inputs_config_list[0]
@@ -261,12 +244,7 @@ def test_run_dico_to_show(get_topo_inputs_config_list, nb_inputs, tmp_path):
     ],
 )
 def test_stats_list(get_topo_inputs_config_list, nb_inputs, tmp_path, stats_name, res):
-    """
-    Test to check the output stats from several input stats list
-
-    NB: nb_inputs = -1 is when "input" is a dict
-    """
-
+    """Test to check the output stats from several input stats list (nb_inputs = -1 is when "input" is not a list)."""
     user_config = dict()
     if nb_inputs == -1:
         user_config["inputs"] = get_topo_inputs_config_list[0]
@@ -286,12 +264,9 @@ def test_stats_list(get_topo_inputs_config_list, nb_inputs, tmp_path, stats_name
 
 
 def test_attributes(get_topo_inputs_config_list, tmp_path):
-    """
-    Test terrain attributes values
-    """
+    """Test terrain attributes values."""
 
     # Test all TERRAIN_ATTRIBUTES (list and dict)
-
     user_config = dict()
     user_config["inputs"] = get_topo_inputs_config_list[1]
     user_config["terrain_attributes"] = TERRAIN_ATTRIBUTES
@@ -318,14 +293,12 @@ def test_attributes(get_topo_inputs_config_list, tmp_path):
         assert terrain_indi.georeferenced_grid_equal(terrain_list)
 
     # Test with an empty terrain attributes list
-
     user_config["terrain_attributes"] = None
     tmp_path_ = Path(tmp_path / "None")
     user_config["outputs"] = {"path": str(tmp_path_), "level": 2}
     assert not Path(tmp_path_ / "rasters").exists()
 
     # Test adding information in terrain attributes
-
     user_config = dict()
     user_config["inputs"] = get_topo_inputs_config_list[1]
     user_config["terrain_attributes"] = {
@@ -364,6 +337,7 @@ def test_attributes(get_topo_inputs_config_list, tmp_path):
 )
 @pytest.mark.parametrize("level", [1, 2])
 def test_reprojection(input_utm, reproject_warnings_newraster, get_topo_inputs_config_list, tmp_path, level):
+    """Check reprojection outputs and warnings for geographic and projected inputs."""
     reproject_dict, warning_if_not_utm, reprojection = reproject_warnings_newraster
 
     user_config = dict()

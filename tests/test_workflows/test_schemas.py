@@ -42,17 +42,13 @@ pytest.importorskip("cerberus")
 
 
 def test_validate_base_configuration(get_topo_config_test, get_accuracy_config_test):
-    """
-    Test validate_base_configuration function
-    """
+    """Test validate_base_configuration function."""
     schemas.validate_configuration(get_topo_config_test, schemas.TOPO_SCHEMA)
     schemas.validate_configuration(get_accuracy_config_test, schemas.ACCURACY_SCHEMA)
 
 
 def test_wrong_path(get_topo_config_test):
-    """
-    Test wrong_path function
-    """
+    """Test wrong_path function."""
     topo_config = get_topo_config_test
     topo_config["inputs"][0]["path_to_elev"] = "doesn_t_exist.tif"
 
@@ -113,9 +109,7 @@ def test_wrong_path(get_topo_config_test):
     ],
 )
 def test_validate_topo_configuration_with_errors(get_topo_config_test, new_param_config, expected):
-    """
-    Test validation of configuration with errors
-    """
+    """Test validation of configuration with errors."""
     topo_config = get_topo_config_test
     topo_config.update(new_param_config)
 
@@ -139,9 +133,7 @@ def test_validate_topo_configuration_with_errors(get_topo_config_test, new_param
     ],
 )
 def test_validate_topo_coreg_configuration_with_errors(get_accuracy_config_test, new_param_config, expected):
-    """
-    Test validation of coregistration configuration with errors
-    """
+    """Test validation of coregistration configuration with errors."""
     topo_config = get_accuracy_config_test
     topo_config.update(new_param_config)
 
@@ -157,9 +149,7 @@ def test_validate_topo_coreg_configuration_with_errors(get_accuracy_config_test,
     ],
 )
 def test_required_flag(required, expected_required):
-    """
-    Test required_flag in coregistration
-    """
+    """Test required_flag in coregistration."""
     schema = schemas.make_coreg_step(required=required)
     assert schema["required"] == expected_required
     assert schema["schema"]["method"]["required"] == expected_required
@@ -173,9 +163,7 @@ def test_required_flag(required, expected_required):
     ],
 )
 def test_default_method_handling(default_method, expected_present):
-    """
-    Test default method handling for coregistration
-    """
+    """Test default method handling for coregistration."""
     schema = schemas.make_coreg_step(default_method=default_method)
     assert ("default" in schema) == expected_present
     if expected_present:
@@ -183,27 +171,20 @@ def test_default_method_handling(default_method, expected_present):
 
 
 def test_allowed_methods():
-    """
-    Test allowed_methods in coregistration
-    """
+    """Test allowed_methods in coregistration."""
     schema = schemas.make_coreg_step()
     assert schema["schema"]["method"]["allowed"] == schemas.COREG_METHODS
 
 
 def test_extra_information_is_optional():
-    """
-    Test extra_information_is_optional in coregistration
-    """
+    """Test extra_information_is_optional in coregistration."""
     schema = schemas.make_coreg_step()
     assert "extra_information" in schema["schema"]
     assert not schema["schema"]["extra_information"]["required"]
 
 
 def test_pipeline_topo_default_values(get_topo_inputs_config_list):
-    """
-    Test valid VCRS function for 'from' and 'to'
-    """
-
+    """Test valid VCRS function for 'from' and 'to'."""
     topo_config = dict()
     topo_config["inputs"] = get_topo_inputs_config_list
     pipeline_topo_test = schemas.validate_configuration(topo_config, schemas.TOPO_SCHEMA)
@@ -236,9 +217,7 @@ def test_pipeline_topo_default_values(get_topo_inputs_config_list):
 
 
 def test_pipeline_accuracy_default_values(get_accuracy_inputs_test):
-    """
-    Test valid VCRS function for 'from' and 'to'
-    """
+    """Test valid VCRS function for 'from' and 'to'."""
     accuracy_config = get_accuracy_inputs_test
     pipeline_accuracy_test = schemas.validate_configuration(accuracy_config, schemas.ACCURACY_SCHEMA)
 
@@ -277,9 +256,7 @@ def test_pipeline_accuracy_default_values(get_accuracy_inputs_test):
     ],
 )
 def test_valid_vcrs(get_topo_config_test, vcrs, error, caplog, assert_and_allow_log):
-    """
-    Test valid VCRS function for 'from' and 'to'
-    """
+    """Test valid VCRS function for 'from' and 'to'."""
     topo_config = get_topo_config_test
     topo_config["inputs"][0]["force_vcrs"] = vcrs
     if error is None:
@@ -296,9 +273,7 @@ def test_valid_vcrs(get_topo_config_test, vcrs, error, caplog, assert_and_allow_
 
 
 def test_topo_without_terrain_attributes_in_config(get_topo_config_test):
-    """
-    Test different value for terrain attributes in config
-    """
+    """Test different value for terrain attributes in config."""
     topo_config = get_topo_config_test
     doc = schemas.validate_configuration(topo_config, schemas.TOPO_SCHEMA)
     assert doc["terrain_attributes"] == schemas.TERRAIN_ATTRIBUTES_DEFAULT
@@ -336,6 +311,7 @@ def test_topo_without_terrain_attributes_in_config(get_topo_config_test):
     ],
 )
 def test_configure_execution(workflow, execution, error, get_topo_inputs_config_list, get_accuracy_inputs_test):
+    """Validate execution settings for both workflow types."""
     schema: dict[str, Any]
     if workflow == "topo":
         config = {"inputs": get_topo_inputs_config_list[0]}

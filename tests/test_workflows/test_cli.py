@@ -48,9 +48,7 @@ def test_xdem():
 
 @pytest.mark.parametrize("help_arg", [[], ["-h"], ["--help"]])
 def test_raises_help(capsys, help_arg):
-    """
-    Test help
-    """
+    """Test help."""
     with pytest.raises(SystemExit):
         cli.main(help_arg)
 
@@ -64,9 +62,7 @@ def test_raises_help(capsys, help_arg):
 
 @pytest.mark.parametrize("invalid_arg", ["arg", "-arg", "1"])
 def test_invalid_parameters(capsys, invalid_arg):
-    """
-    Invalid argument
-    """
+    """Invalid argument."""
     with pytest.raises(SystemExit):
         cli.main([invalid_arg])
 
@@ -83,9 +79,7 @@ def test_invalid_parameters(capsys, invalid_arg):
 
 @pytest.mark.parametrize("workflow", ["topo", "accuracy"])
 def test_missing_param_after_workflow(capsys, workflow):
-    """
-    No config file
-    """
+    """No config file."""
     with pytest.raises(SystemExit):
         cli.main([workflow])
 
@@ -98,9 +92,7 @@ def test_missing_param_after_workflow(capsys, workflow):
 
 
 def run_and_check_workflow(workflow, user_config, caplog, tmp_file):
-    """
-    Sub function to run and check a workflow
-    """
+    """Sub function to run and check a workflow."""
     yaml_str = yaml.dump(user_config, allow_unicode=True)
     tmp_file.write_text(yaml_str, encoding="utf-8")
 
@@ -112,24 +104,20 @@ def run_and_check_workflow(workflow, user_config, caplog, tmp_file):
 
 
 def test_run_workflow_topo(get_topo_config_test, tmp_path, caplog):
-    """
-    Run Topo Workflow
-    """
+    """Run Topo Workflow."""
     user_config = get_topo_config_test
     run_and_check_workflow("topo", user_config, caplog, Path(tmp_path / "temp_config.yaml"))
 
 
 def test_run_workflow_accuracy(get_accuracy_config_test, tmp_path, caplog):
-    """
-    Run Accuracy Workflow
-    """
+    """Run Accuracy Workflow."""
     user_config = get_accuracy_config_test
     run_and_check_workflow("accuracy", user_config, caplog, Path(tmp_path / "temp_config.yaml"))
 
 
 @pytest.mark.parametrize("workflow", ["topo", "accuracy"])
 def test_default_config(workflow, tmp_path, caplog):
-    """Get default config (print + file)"""
+    """Get default config (print + file)."""
     if workflow == "topo":
         COMPLETE_CONFIG = COMPLETE_CONFIG_TOPO
     else:
@@ -152,9 +140,7 @@ def test_default_config(workflow, tmp_path, caplog):
 
 
 def test_errors_config_file(get_topo_config_test, tmp_path):
-    """
-    Config file errors
-    """
+    """Config file errors."""
     user_config = get_topo_config_test
     yaml_str = yaml.dump(user_config, allow_unicode=True)
     tmp_file = Path(tmp_path / "temp_config.yaml")

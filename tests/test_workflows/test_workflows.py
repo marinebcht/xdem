@@ -50,9 +50,7 @@ import yaml  # type: ignore  # noqa
 
 
 def test_workflows_init_wrong_config() -> None:
-    """
-    Test workflows class initialization
-    """
+    """Test workflows class initialization."""
     user_config = 2
     with pytest.raises(ValueError, match="The configuration should be provided either as a path"):
         _ = Topo(user_config)  # type: ignore
@@ -60,9 +58,7 @@ def test_workflows_init_wrong_config() -> None:
 
 @pytest.mark.parametrize("level", [1, 2])
 def test_workflows_init(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path, level: int) -> None:
-    """
-    Test workflows class initialization
-    """
+    """Test workflows class initialization."""
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:]
     user_config["outputs"] = {"path": str(tmp_path), "level": level}
@@ -118,6 +114,7 @@ def test_execution_context_limits_workers(
     get_accuracy_inputs_test: dict[str, Any],
     tmp_path: Path,
 ) -> None:
+    """Check workers and restore the Dask worker configuration after normal execution or an error."""
     import dask
 
     config = dict()
@@ -160,9 +157,7 @@ def test_execution_context_limits_workers(
 def test_remove_none_cases(
     get_topo_inputs_config_list: list[dict[str, str]], input_data: Any, expected: Any, tmp_path: Path
 ) -> None:
-    """
-    Test remove_none from dictionary
-    """
+    """Test remove_none from dictionary."""
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
     user_config["outputs"] = {"path": str(tmp_path)}
@@ -171,9 +166,7 @@ def test_remove_none_cases(
 
 
 def test_load_config(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
-    """
-    Test load_config function
-    """
+    """Test load_config function."""
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
     user_config["outputs"] = {"path": str(tmp_path)}
@@ -194,9 +187,7 @@ def test_load_config(get_topo_inputs_config_list: list[dict[str, str]], tmp_path
 def test_load_config_none(
     get_topo_inputs_config_list: list[dict[str, str]], get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path
 ) -> None:
-    """
-    Test None values in yaml reading function
-    """
+    """Test None values in yaml reading function."""
     # Change values
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
@@ -233,9 +224,7 @@ def test_load_config_none(
 
 
 def test_pipeline_accuracy_default_values(get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path) -> None:
-    """
-    Test valid VCRS function for 'from' and 'to'
-    """
+    """Test valid VCRS function for 'from' and 'to'."""
     accuracy_config = get_accuracy_inputs_test
     yaml_str = yaml.dump(accuracy_config, allow_unicode=True)
 
@@ -267,9 +256,7 @@ def test_pipeline_accuracy_default_values(get_accuracy_inputs_test: Dict[str, An
 
 
 def test_pipeline_topo_default_values(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
-    """
-    Test valid VCRS function for 'from' and 'to'
-    """
+    """Test valid VCRS function for 'from' and 'to'."""
     user_config: dict[str, Any] = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
     user_config["inputs"][0]["force_vcrs"] = None
@@ -314,6 +301,7 @@ def test_pipeline_topo_default_values(get_topo_inputs_config_list: list[dict[str
 def test_load_dem(
     data: str, mask_type: str, force_vcrs: str | None, dask: Dict[str, Any] | None, tmp_path: Path
 ) -> None:
+    """Load DEMs and masks with different vertical CRSs and execution modes."""
     config_dem: dict[str, Any] = {}
     config_dem["path_to_elev"] = (
         xdem.examples.get_path(data) if data == "giza_dem" else xdem.examples.get_path_test(data)
@@ -373,9 +361,7 @@ def test_load_dem(
 @pytest.mark.parametrize("mask_alias", [True, False])
 @pytest.mark.parametrize("chunks", [None, {"chunks": {"x": 200, "y": 200}}])
 def test_load_dem_alias(chunks: Dict[str, Any] | None, dem_alias: bool, mask_alias: bool) -> None:
-    """
-    Test load_dem function with alias
-    """
+    """Test load_dem function with alias."""
 
     # Test with no mask
     config_dem = dict()
@@ -402,7 +388,6 @@ def test_load_dem_alias(chunks: Dict[str, Any] | None, dem_alias: bool, mask_ali
         Workflows.load_dem(config_dem, chunks)
 
     # Test with mask
-
     config_dem["path_to_elev"] = dem_name if dem_alias else xdem.examples.get_path(dem_name)
     mask_name = "longyearbyen_glacier_outlines"
     config_dem["path_to_mask"] = mask_name if mask_alias else xdem.examples.get_path(mask_name)
@@ -425,9 +410,7 @@ def test_load_dem_alias(chunks: Dict[str, Any] | None, dem_alias: bool, mask_ali
 
 @pytest.mark.parametrize("chunks", [None, {"chunks": {"x": 200, "y": 200}}])
 def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
-    """
-    Test load_dem function with different path_to_mask possibilities
-    """
+    """Test load_dem function with different path_to_mask possibilities."""
 
     # No path_to_mask
     config_dem = dict()
@@ -506,6 +489,7 @@ def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
 
 
 def test_dask_raster_chunks(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
+    """Check that the configured Dask chunks are applied to the DEM and mask."""
     execution = {"backend": "dask", "chunks": {"raster": [25, 26]}, "n_workers": 2}
     config: dict[str, Any] = {}
     config["inputs"] = get_topo_inputs_config_list[0]

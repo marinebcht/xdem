@@ -28,9 +28,7 @@ import xdem
 
 @pytest.fixture()
 def get_topo_inputs_config_list():
-    """
-    Return a list of two inputs for topo workflow
-    """
+    """Return a list of two inputs for topo workflow."""
     return [
         {
             "path_to_elev": xdem.examples.get_path_test("longyearbyen_tba_dem"),
@@ -44,9 +42,7 @@ def get_topo_inputs_config_list():
 
 @pytest.fixture()
 def get_topo_config_test(get_topo_inputs_config_list, tmp_path):
-    """
-    Return a minimal topo config file with one input
-    """
+    """Return a minimal topo config file with one input."""
     user_config = dict()
     user_config["inputs"] = get_topo_inputs_config_list[:1]
     user_config["outputs"] = {"path": str(tmp_path)}
@@ -55,9 +51,7 @@ def get_topo_config_test(get_topo_inputs_config_list, tmp_path):
 
 @pytest.fixture()
 def get_dem_config():
-    """
-    Return a full dem configuration
-    """
+    """Return a full dem configuration."""
     return {
         "path_to_elev": xdem.examples.get_path_test("longyearbyen_ref_dem"),
         "force_source_nodata": -9999,
@@ -69,9 +63,7 @@ def get_dem_config():
 
 @pytest.fixture()
 def get_accuracy_inputs_test():
-    """
-    Return a minimal accuracy inputs
-    """
+    """Return a minimal accuracy inputs."""
     return {
         "inputs": {
             "reference_elev": {
@@ -87,9 +79,7 @@ def get_accuracy_inputs_test():
 
 @pytest.fixture()
 def get_accuracy_config_test(tmp_path, get_accuracy_inputs_test):
-    """
-    Return a minimal accuracy config file
-    """
+    """Return a minimal accuracy config file."""
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path)}
     return user_config

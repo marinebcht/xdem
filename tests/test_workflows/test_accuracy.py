@@ -19,6 +19,7 @@
 Test DiffAnalysis class
 """
 
+# mypy: disable-error-code=no-untyped-def
 from pathlib import Path
 from typing import Any, Dict
 
@@ -37,9 +38,7 @@ pytest.importorskip("cerberus")
 
 
 def test_init_accuracy_workflow(get_accuracy_inputs_test: Dict[str, Any]) -> None:
-    """
-    Test initialization of accuracy class
-    """
+    """Test initialization of accuracy class."""
     user_config = get_accuracy_inputs_test
     workflows = Accuracy(user_config)
 
@@ -49,9 +48,7 @@ def test_init_accuracy_workflow(get_accuracy_inputs_test: Dict[str, Any]) -> Non
 
 @pytest.mark.skip("Not implemented")
 def test__compute_coregistration() -> None:
-    """
-    Test _compute_coregistration function
-    """
+    """Test _compute_coregistration function."""
 
 
 @pytest.mark.parametrize(
@@ -67,10 +64,7 @@ def test__compute_coregistration() -> None:
 def test__get_stats(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, stats_name: list[str], res: list[str]
 ) -> None:
-    """
-    Test stats function
-    """
-
+    """Test stats function."""
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path)}
     user_config["statistics"] = stats_name
@@ -93,10 +87,7 @@ def test_run(
     generate_pdf: bool,
     execution: dict[str, Any] | None,
 ) -> None:
-    """
-    Test run function with (process = True)
-    """
-
+    """Test run function with (process = True)."""
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path), "level": level, "generate_pdf": generate_pdf}
     user_config["execution"] = execution
@@ -167,10 +158,7 @@ def test_run_without_coreg(
     generate_pdf: bool,
     execution: dict[str, Any] | None,
 ) -> None:
-    """
-    Test run function with (process = False)
-    """
-
+    """Test run function with (process = False)."""
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path), "level": level, "generate_pdf": generate_pdf}
     user_config["coregistration"] = {"process": False}
@@ -232,10 +220,7 @@ def test_run_without_coreg(
 def test_run_prepare_datas(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, config: Any, execution: Any
 ) -> None:
-    """
-    Test preparation data with all sampling_grid values in a coreg/no coreg process.
-    """
-
+    """Test preparation data with all sampling_grid values in a coreg/no coreg process."""
     process, sampling_grid, dem_to_crop, error = config
     user_config = get_accuracy_inputs_test
     user_config["outputs"] = {"path": str(tmp_path), "level": 2}
@@ -292,7 +277,6 @@ def test_prepare_datas_with_overlap(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, config: Dict[str, Any], execution: Dict[str, Any]
 ) -> None:
     """Test preparation data with all sampling_grid values when ref and tba do overlap."""
-
     sampling_grid, dem_to_crop = config
     user_config = get_accuracy_inputs_test
     user_config["execution"] = execution
@@ -422,9 +406,7 @@ def test_mask(
     masked: tuple[bool, bool],
     execution: dict[str, Any] | None,
 ) -> None:
-    """
-    Test mask initialization and correg
-    """
+    """Check mask initialization and coreg."""
     user_config = get_accuracy_inputs_test
     masked_ref, masked_tba = masked
     user_config["outputs"] = {"path": str(tmp_path), "level": 2}
@@ -500,6 +482,7 @@ def test_vcrs_change(
     sampling_grid_first_step: str,
     execution: dict[str, Any] | None,
 ) -> None:
+    """Check that output rasters use the vertical CRS of the chosen sampling grid."""
     user_config = get_accuracy_inputs_test
     user_config["inputs"]["reference_elev"]["force_vcrs"] = vcrs_first_step[0]
     user_config["inputs"]["to_be_aligned_elev"]["force_vcrs"] = vcrs_first_step[1]
@@ -530,6 +513,7 @@ def test_vcrs_change(
 def test_no_sampling_grid_requires_matching_grids(
     get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, difference: str, execution: Any
 ) -> None:
+    """Reject mismatched raster grids when no sampling grid is specified."""
     config = get_accuracy_inputs_test
     config["outputs"] = {"path": str(tmp_path), "level": 1, "generate_pdf": False}
     config["coregistration"] = {"process": False}
