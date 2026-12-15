@@ -137,7 +137,9 @@ def test_run(tmp_path, level, attributes, nb_inputs, get_topo_inputs_config_list
                 files_attributes(workflows, level, attributes, Path(tmp_path / dem_dir))
     else:
         assert workflows.config_attributes is None
-        assert not Path(tmp_path / "plots").joinpath("terrain_attributes_map.png").exists()
+        output_dirs = [tmp_path] if nb_inputs <= 1 else [tmp_path / f"dem_{k}" for k in range(nb_inputs)]
+        for output_dir in output_dirs:
+            assert not (output_dir / "plots" / "terrain_attributes_map.png").exists()
 
     # 3/ Test stats
     if nb_inputs <= 1:
@@ -185,22 +187,6 @@ def test_run_dico_to_show(get_topo_inputs_config_list, nb_inputs, tmp_path):
         )
 
         # 2/ Elevation information
-        print(workflows.dico_to_show[k][1][1])
-        print(
-            {
-                "Data types": "float32",
-                "Driver": "GTiff",
-                "Filename": get_topo_inputs_config_list[k]["path_to_elev"],
-                "Height": 54,
-                "Nodata Value": -9999.0,
-                "Number of band": (1,),
-                "Pixel interpretation": "Area",
-                "Pixel size": (20.0, 20.0),
-                "Transform": Affine(20.0, 0.0, 512310.0, 0.0, -20.0, 8662030.0),
-                "Width": 70,
-                "Bounds": BoundingBox(left=512310.0, bottom=8660950.0, right=513710.0, top=8662030.0),
-            },
-        )
         assert workflows.dico_to_show[k][1] == (
             "Elevation information",
             {
@@ -292,11 +278,23 @@ def test_attributes(get_topo_inputs_config_list, tmp_path):
         terrain_indi = xdem.DEM(Path(tmp_path_indi / "rasters").joinpath(f"{attr}.tif"))
         assert terrain_indi.georeferenced_grid_equal(terrain_list)
 
-    # Test with an empty terrain attributes list
+    # Test with an terrain_attributes list equals None
     user_config["terrain_attributes"] = None
-    tmp_path_ = Path(tmp_path / "None")
+    tmp_path_ = Path(tmp_path / "none")
     user_config["outputs"] = {"path": str(tmp_path_), "level": 2}
+    workflows = Topo(user_config)
+    workflows.run()
     assert not Path(tmp_path_ / "rasters").exists()
+    assert not (tmp_path_ / "plots" / "terrain_attributes_map.png").exists()
+
+    # Test with an empty terrain attributes list
+    user_config["terrain_attributes"] = []
+    tmp_path_ = Path(tmp_path / "empty")
+    user_config["outputs"] = {"path": str(tmp_path_), "level": 2}
+    workflows = Topo(user_config)
+    workflows.run()
+    assert not Path(tmp_path_ / "rasters").exists()
+    assert not (tmp_path_ / "plots" / "terrain_attributes_map.png").exists()
 
     # Test adding information in terrain attributes
     user_config = dict()
@@ -310,15 +308,14 @@ def test_attributes(get_topo_inputs_config_list, tmp_path):
     workflows = Topo(user_config)
     workflows.run()
 
-    """
     input_dem = xdem.DEM(user_config["inputs"]["path_to_elev"])
     res_aspect = xdem.DEM(Path(tmp_path_ / "rasters").joinpath("aspect.tif"))
     ref_aspect = input_dem.aspect(surface_fit="ZevenbergThorne", degrees=False)
-    assert res_aspect.raster_equal(ref_aspect)
+    assert res_aspect.raster_equal(ref_aspect, strict_masked=False)
 
     res_slope = xdem.DEM(Path(tmp_path_ / "rasters").joinpath("slope.tif"))
     ref_slope = input_dem.slope(surface_fit="ZevenbergThorne")
-    assert res_slope.raster_equal(ref_slope)"""
+    assert res_slope.raster_equal(ref_slope, strict_masked=False)
 
 
 @pytest.mark.parametrize("input_utm", [True, False])
@@ -336,7 +333,8 @@ def test_attributes(get_topo_inputs_config_list, tmp_path):
     ],
 )
 @pytest.mark.parametrize("level", [1, 2])
-def test_reprojection(input_utm, reproject_warnings_newraster, get_topo_inputs_config_list, tmp_path, level):
+@pytest.mark.parametrize("execution", [None, {"backend": "dask", "chunks": {"raster": [200, 200]}}])
+def test_reprojection(input_utm, reproject_warnings_newraster, get_topo_inputs_config_list, tmp_path, level, execution):
     """Check reprojection outputs and warnings for geographic and projected inputs."""
     reproject_dict, warning_if_not_utm, reprojection = reproject_warnings_newraster
 
@@ -351,6 +349,7 @@ def test_reprojection(input_utm, reproject_warnings_newraster, get_topo_inputs_c
     if reproject_dict is not None:
         user_config.update(reproject_dict)
     user_config["outputs"] = {"path": str(tmp_path), "level": level}
+    user_config["execution"] = execution
     workflows = Topo(user_config)
 
     if input_utm or warning_if_not_utm is None:

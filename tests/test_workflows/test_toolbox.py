@@ -24,6 +24,7 @@ test for workflow class
 from pathlib import Path
 from typing import Any, Dict
 
+import geoutils as gu
 import numpy as np
 import pandas as pd
 import pytest
@@ -55,7 +56,6 @@ def test_return_info() -> None:
         assert info["Bounds"] == dem.bounds
 
     dem = xdem.DEM(xdem.examples.get_path("longyearbyen_ref_dem"))
-    print(dem.nodata)
     compare(toolbox.return_info(dem), dem)
 
     dem = xdem.open_dem(xdem.examples.get_path("longyearbyen_ref_dem"))
@@ -138,16 +138,32 @@ def test_generate_terrain_attributes(
     toolbox.generate_terrain_attributes(
         dem,
         attributes,
-        tmp_path,
+        tmp_path / "plots",
         config,  # type: ignore
         proj_crs=True,
         proj_crs_value=None,
-        export_tif=export_tif,
+        outputs_folder_tif=tmp_path / "rasters" if export_tif else None,
     )  # type: ignore
     out = tmp_path / "plots" / "terrain_attributes_map.png"
     assert out.is_file() and out.stat().st_size > 0
     for attribute in attributes:
-        assert (tmp_path / "rasters" / f"{attribute}.tif").is_file() is export_tif
+        raster_path = tmp_path / "rasters" / f"{attribute}.tif"
+        assert raster_path.is_file() is export_tif
+        if export_tif:
+            expected = getattr(xdem.DEM(path), attribute)()
+            actual = gu.Raster(raster_path)
+            assert actual.raster_equal(expected, strict_masked=False)
+
+
+@pytest.mark.parametrize("dask", [False, True])
+def test_compute_histogram(tmp_path: Path, dask: bool) -> None:
+    """Generate histograms."""
+    path = xdem.examples.get_path_test("longyearbyen_tba_dem")
+    dem = xdem.open_dem(path, chunks={"x": 20, "y": 20}) if dask else xdem.DEM(path)
+    stats = {"min": 100.0, "max": 115.0, "median": 105.0, "nmad": 1.0}
+    output = tmp_path / "histogram.png"
+    toolbox.compute_histogram(stats, stats, dem, dem, output)
+    assert output.is_file() and output.stat().st_size > 0
 
 
 @pytest.mark.parametrize(

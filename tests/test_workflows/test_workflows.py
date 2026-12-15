@@ -88,18 +88,26 @@ def test_create_output_dir(
     assert all((target / name).is_dir() for name in ("plots", "rasters", "tables"))
 
 
-def test_configure_execution(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
+@pytest.mark.parametrize("workflow_type", [Topo, Accuracy])
+def test_configure_execution(
+    workflow_type: type[Topo] | type[Accuracy],
+    get_topo_inputs_config_list: list[dict[str, str]],
+    get_accuracy_inputs_test: dict[str, Any],
+    tmp_path: Path,
+) -> None:
     """Test configuration for the execution mode."""
     user_config: dict[str, Any] = dict()
-    user_config["inputs"] = get_topo_inputs_config_list[:1]
+    user_config["inputs"] = (
+        get_topo_inputs_config_list[:1] if workflow_type is Topo else get_accuracy_inputs_test["inputs"]
+    )
     user_config["outputs"] = {"path": str(tmp_path)}
     user_config["execution"] = None
-    workflow = Topo(user_config)
+    workflow = workflow_type(user_config)
     assert workflow.dask is None
     assert workflow.mp_config is None
 
     user_config["execution"] = {"backend": "dask", "chunks": {"raster": [30, 20]}}
-    workflow = Topo(user_config)
+    workflow = workflow_type(user_config)
     assert workflow.dask is not None
     assert workflow.dask["chunks"] == {"x": 20, "y": 30}
     assert workflow.mp_config is None
@@ -135,6 +143,8 @@ def test_execution_context_limits_workers(
                 assert dask.config.get("num_workers") == (workers if workers is not None else 4)
                 raise RuntimeError("run failed")
         assert dask.config.get("num_workers") == 4
+
+        # TODO: test when workers is None
 
 
 @pytest.mark.parametrize(
@@ -318,7 +328,6 @@ def test_load_dem(
     if force_vcrs is not None:
         config_dem["force_vcrs"] = force_vcrs
 
-    config_dem["scalability"] = {"dask": dask} if dask is not None else None
     output_dem, inlier_mask, mask_path = Workflows.load_dem(config_dem, dask)
 
     if dask is None:
@@ -488,16 +497,25 @@ def test_load_dem_mask(tmp_path: Path, chunks: Dict[str, Any] | None) -> None:
         Workflows.load_dem(config_dem, chunks)
 
 
-def test_dask_raster_chunks(get_topo_inputs_config_list: list[dict[str, str]], tmp_path: Path) -> None:
+@pytest.mark.parametrize("workflow_type", [Topo, Accuracy])
+def test_dask_raster_chunks(
+    workflow_type: type[Topo] | type[Accuracy],
+    get_topo_inputs_config_list: list[dict[str, str]],
+    get_accuracy_inputs_test: dict[str, Any],
+    tmp_path: Path,
+) -> None:
     """Check that the configured Dask chunks are applied to the DEM and mask."""
     execution = {"backend": "dask", "chunks": {"raster": [25, 26]}, "n_workers": 2}
     config: dict[str, Any] = {}
-    config["inputs"] = get_topo_inputs_config_list[0]
+    config["inputs"] = get_topo_inputs_config_list[0] if workflow_type is Topo else get_accuracy_inputs_test["inputs"]
     config["outputs"] = {"path": str(tmp_path), "generate_pdf": False}
     config["execution"] = execution
 
-    workflow = Topo(config)
-    dem, inlier_mask, mask_path = Workflows.load_dem(config["inputs"], workflow.dask)
+    workflow = workflow_type(config)
+    input_config = (
+        workflow.config["inputs"][0] if isinstance(workflow, Topo) else workflow.config["inputs"]["reference_elev"]
+    )
+    dem, inlier_mask, mask_path = Workflows.load_dem(input_config, workflow.dask)
     assert dem.chunksizes["y"][0] == 25
     assert dem.chunksizes["x"][0] == 26
     assert inlier_mask is not None

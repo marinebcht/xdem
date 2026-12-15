@@ -149,7 +149,7 @@ class Topo(Workflows):
                 toolbox.generate_terrain_attributes(
                     self.dem if isinstance(self.dem, Raster) else self.dem.dem,
                     self.list_attributes,
-                    self.outputs_folder,
+                    self.outputs_folder / "plots",
                     self.config_attributes,
                     (
                         self.config.get("reproject", None) is None
@@ -159,7 +159,7 @@ class Topo(Workflows):
                     self.config["reproject"]["crs"]
                     if "reproject" in self.config and "crs" in self.config["reproject"]
                     else None,
-                    self.level > 1,
+                    self.outputs_folder / "rasters" if self.level > 1 else None,
                 )
             else:
                 logging.info("No terrain attributes to compute")

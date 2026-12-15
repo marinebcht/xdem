@@ -296,16 +296,24 @@ def test_topo_without_terrain_attributes_in_config(get_topo_config_test):
         (None, None),
         ({"backend": "dask", "chunks": {"raster": [20, 30]}, "n_workers": 4}, None),
         ({"chunks": {"raster": [20, 30]}}, None),
+        ({"chunks": {"raster": [20, 30]}, "n_workers": None}, None),
+        ({"chunks": {"raster": [20, 30]}, "n_workers": 1}, None),
         ({"backend": "multiprocessing", "chunks": {"raster": [20, 30]}}, "unallowed value"),
+        ([], "must be of dict type"),
         ({}, "required field"),
-        ({"backend": "other", "chunks": {"raster": [1, 1]}}, "unallowed value"),
-        ({"backend": "dask", "chunks": {"raster": [0, 1]}}, "min value is 1"),
-        ({"backend": "dask", "chunks": {"raster": [1]}}, "min length"),
-        ({"backend": "dask", "chunks": {"raster": [1, 1, 1]}}, "max length"),
-        ({"backend": "dask", "chunks": {"raster": [1, "a"]}}, "must be of integer type"),
-        ({"backend": "dask", "chunks": {"raster": [1, 1]}, "n_workers": 0}, "min value is 1"),
+        ({"backend": "other", "chunks": {"raster": [20, 30]}}, "unallowed value"),
+        ({"backend": "dask", "chunks": {"raster": [0, 30]}}, "min value is 1"),
+        ({"backend": "dask", "chunks": {"raster": [30]}}, "min length"),
+        ({"backend": "dask", "chunks": {"raster": [20, 20, 20]}}, "max length"),
+        ({"backend": "dask", "chunks": {"raster": [30, "a"]}}, "must be of integer type"),
+        ({"backend": "dask", "chunks": {"raster": [3, None]}}, "null value not allowed"),
+        ({"backend": "dask", "chunks": {"raster": [20, 30]}, "n_workers": 0}, "min value is 1"),
+        ({"backend": "dask", "chunks": {"raster": [20, 30]}, "n_workers": -1}, "min value is 1"),
+        ({"backend": "dask", "chunks": {"raster": [20, 30]}, "n_workers": "2"}, "must be of integer type"),
+        ({"backend": "dask", "chunks": {"raster": [20, 30]}, "unexpected": True}, "unknown field"),
         ({"backend": "dask"}, "chunks.*required field"),
         ({"backend": "dask", "chunks": None}, "chunks.*null value not allowed"),
+        ({"backend": "dask", "chunks": []}, "chunks.*must be of dict type"),
         ({"backend": "dask", "chunks": {}}, "raster.*required field"),
         ({"backend": "dask", "chunks": {"raster": None}}, "raster.*null value not allowed"),
     ],
@@ -322,7 +330,12 @@ def test_configure_execution(workflow, execution, error, get_topo_inputs_config_
 
     config["execution"] = execution
     if error is None:
-        schemas.validate_configuration(config, schema)
+        result = schemas.validate_configuration(config, schema)
+        if execution is None:
+            assert result["execution"] is None
+        else:
+            assert result["execution"]["backend"] == execution.get("backend", "dask")
+            assert result["execution"]["n_workers"] == execution.get("n_workers")
     else:
         with pytest.raises(ValueError, match=error):
             schemas.validate_configuration(config, schema)

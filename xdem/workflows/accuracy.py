@@ -102,7 +102,9 @@ class Accuracy(Workflows):
             dem=self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem,
             title="Reference elevation",
             file_path=self.outputs_folder / "plots" / "inputs.png",
-            dem_right=self.to_be_aligned_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem,
+            dem_right=self.to_be_aligned_elev
+            if isinstance(self.to_be_aligned_elev, Raster)
+            else self.to_be_aligned_elev.dem,
             title_dem_right="To-be-aligned elevation",
             vmin=vmin,
             vmax=vmax,
@@ -130,8 +132,8 @@ class Accuracy(Workflows):
                 title="Masked terrain for reference elevation",
                 file_path=self.outputs_folder / "plots" / "masked_elev_map.png",
                 dem_right=self.to_be_aligned_elev
-                if isinstance(self.reference_elev, Raster)
-                else self.reference_elev.dem,
+                if isinstance(self.to_be_aligned_elev, Raster)
+                else self.to_be_aligned_elev.dem,
                 title_dem_right="Masked terrain for to-be-aligned elevation",
                 vmin=vmin,
                 vmax=vmax,
@@ -189,7 +191,6 @@ class Accuracy(Workflows):
             config_coreg = self.config["coregistration"].get(step)
             if config_coreg:
                 method_name = config_coreg.get("method")
-                print(coreg_functions[idx].meta["inputs"])
                 self.dico_to_show.append(
                     (f"{method_name} inputs", toolbox.recursive_format_values(coreg_functions[idx].meta["inputs"]))
                 )

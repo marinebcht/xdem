@@ -100,7 +100,7 @@ def _plot_raster(dem: DEMBase, ax: Axes, label: str, **kwargs: Any) -> None:
 
 def save_dem(dem: DEMBase, path: str | Path) -> None:
     """Save a DEM to a file."""
-    dem.to_file(path) if isinstance(dem, xdem.DEM) else dem.dem.to_file(path)
+    dem.to_file(path) if isinstance(dem, (xdem.DEM, DEMAccessor)) else dem.dem.to_file(path)
 
 
 def save_raster(raster: RasterType, path: str | Path) -> None:
@@ -289,21 +289,21 @@ def generate_plot_with_profiles(
 def generate_terrain_attributes(
     dem: DEMBase,
     list_attributes: list[str] | dict[str, Any],
-    outputs_folder: Path,
+    outputs_folder_png: Path,
     config_attributes: dict[str, Any],
     proj_crs: bool = True,
     proj_crs_value: str | None = None,
-    export_tif: bool = False,
+    outputs_folder_tif: Path | None = None,
 ) -> None:
     """Generates the terrain attributes
 
     :param dem: input digital elevation model
-    :param outputs_folder: path of the output folder
+    :param outputs_folder_png: path of the output folder for the png
     :param list_attributes: list of terrain attributes to generate
     :param config_attributes: configuration for the terrain attributes
     :param proj_crs: whether to project to a CRS
     :param proj_crs_value: the CRS value to project to
-    :param export_tif: export tif for each terrain attributes
+    :param outputs_folder_tif: path of the output folder for the png if export
     :return: None
     """
 
@@ -337,8 +337,8 @@ def generate_terrain_attributes(
         target_transform, _, _ = calculate_default_transform(dem.crs, target_crs, dem.width, dem.height, *dem.bounds)
         reprojected = dem.reproject(crs=target_crs, res=abs(target_transform.a))
         dem = reprojected if isinstance(reprojected, Raster) else reprojected.dem
-        if export_tif:
-            save_dem(dem, outputs_folder / "elev_reprojected.tif")
+        if outputs_folder_tif is not None:
+            save_dem(dem, outputs_folder_tif / "elev_reprojected.tif")
     elif dem.res[0] != dem.res[1]:
         reprojected = dem.reproject(res=min(dem.res))
         dem = reprojected if isinstance(reprojected, Raster) else reprojected.dem
@@ -386,13 +386,13 @@ def generate_terrain_attributes(
                 attributes.append(terrain.compute())
 
     # Generate terrain attributes png
-    generate_terrain_attributes_png(dem, list_attributes, outputs_folder, attributes)
+    generate_terrain_attributes_png(dem, list_attributes, outputs_folder_png, attributes)
 
     # Generate terrain attributes tif
-    if export_tif:
+    if outputs_folder_tif is not None:
         for k, attr in enumerate(list_attributes):
-            logging.info(f"Saving {attr} as a raster file (rasters/{attr}.tif)")
-            save_raster(attributes[k], outputs_folder / "rasters" / f"{attr}.tif")
+            logging.info(f"Saving {attr} as a raster file {str(outputs_folder_tif)}/{attr}.tif)")
+            save_raster(attributes[k], outputs_folder_tif / f"{attr}.tif")
 
     logging.info("Terrain attributes generated")
 
@@ -458,7 +458,7 @@ def generate_terrain_attributes_png(
 
     [fig.delaxes(ax) for ax in axes.flatten() if not ax.has_data()]
     plt.tight_layout()
-    plt.savefig(outputs_folder / "plots" / "terrain_attributes_map.png", dpi=300)
+    plt.savefig(outputs_folder / "terrain_attributes_map.png", dpi=300)
     plt.close(fig)
 
 
@@ -519,7 +519,6 @@ def save_stat_as_csv(data: dict[str, float], file_path: Path) -> None:
     cleaned_data = {k: float(v) if isinstance(v, (np.float32, np.float64)) else v for k, v in data.items()}
 
     fieldnames = list(cleaned_data.keys())
-    print(file_path, type(file_path))
     with file_path.open(mode="w", newline="", encoding="utf-8") as csvfile:
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
         writer.writeheader()
