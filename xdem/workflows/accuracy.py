@@ -34,7 +34,6 @@ from typing import Any, Dict
 import numpy as np
 import pandas as pd
 from geoutils.raster import Raster, RasterType
-from numpy import floating
 
 import xdem
 from xdem._misc import import_optional
@@ -95,8 +94,20 @@ class Accuracy(Workflows):
         if self.reference_elev is None:
             self.reference_elev = self._get_reference_elevation()
 
-        vmin = float(min(np.nanpercentile(self.reference_elev, q=5), np.nanpercentile(self.to_be_aligned_elev, q=5)))
-        vmax = float(max(np.nanpercentile(self.reference_elev, q=95), np.nanpercentile(self.to_be_aligned_elev, q=95)))
+        if isinstance(self.reference_elev, Raster):
+            ref_percentiles = np.nanpercentile(self.reference_elev, q=[5, 95])
+            tba_percentiles = np.nanpercentile(self.to_be_aligned_elev, q=[5, 95])
+        else:
+            import dask
+            import dask.array as da
+
+            # Exact global percentiles require gathering each DEM into a single reduction chunk.
+            ref_percentiles, tba_percentiles = dask.compute(
+                da.nanpercentile(self.reference_elev.data, q=[5, 95], axis=(0, 1)),
+                da.nanpercentile(self.to_be_aligned_elev.data, q=[5, 95], axis=(0, 1)),
+            )
+        vmin = float(min(ref_percentiles[0], tba_percentiles[0]))
+        vmax = float(max(ref_percentiles[1], tba_percentiles[1]))
 
         toolbox.generate_plot(
             dem=self.reference_elev if isinstance(self.reference_elev, Raster) else self.reference_elev.dem,
@@ -287,24 +298,6 @@ class Accuracy(Workflows):
                 self.to_be_aligned_elev, self.outputs_folder / "rasters" / "to_be_aligned_elev_reprojected.tif"
             )
 
-    def _stats(self, dem: RasterType, name_of_data: str = "") -> floating[Any] | dict[str, floating[Any]]:
-        """
-        Return a list of computed statistics chose by user or the default one.
-
-        :param dem: Input DEM.
-        :param name_of_data: Logging string.
-        """
-        # Compute user statistics
-        dict_stats_aliased = {}
-        list_to_compute = self.config["statistics"]
-
-        if list_to_compute is not None:
-            logging.info(f"Computing statistics on {name_of_data}: {list_to_compute}")
-            dict_stats = dem.stats(list_to_compute) if isinstance(dem, Raster) else dem.dem.stats(list_to_compute)
-            dict_stats_aliased = {_ALIAS.get(k, k): v for k, v in dict_stats.items()}
-
-        return dict_stats_aliased
-
     def run(self) -> None:
         """
         Run function for the coregistration workflow.
@@ -337,7 +330,7 @@ class Accuracy(Workflows):
             logging.info("Coregistration not executed, returned to_be_aligned_elev")
             aligned_elev = self.to_be_aligned_elev
 
-        stats_keys = ["min", "max", "nmad", "median"]
+        stats_keys = list(dict.fromkeys(["min", "max", "nmad", "median"] + (self.config["statistics"] or [])))
 
         if self.compute_coreg:
             self.diff_before = self.to_be_aligned_elev - self.reference_elev
@@ -461,11 +454,25 @@ class Accuracy(Workflows):
                 (self.diff, "diff_elev_without_coreg", "Elevation difference without coregistration", 2),
             ]
 
+        if self.compute_coreg:
+            computed_stats = {
+                "diff_elev_before_coreg": self.stats_before,
+                "diff_elev_after_coreg": self.stats_after,
+            }
+        else:
+            computed_stats = {"diff_elev_without_coreg": self.stats}
+
         list_df_var = []
         for i, (data, fname, title, level) in enumerate(stat_items):
             if (level > self.level and self.compute_coreg) or self.config["statistics"] is None:
                 continue
-            stats = self._stats(data, fname)
+            requested = self.config["statistics"]
+            raw_stats = computed_stats.get(fname)
+            if raw_stats is None:
+                logging.info(f"Computing statistics on {fname}: {requested}")
+                raw_stats = data.stats(requested) if isinstance(data, Raster) else data.dem.stats(requested)
+            stats = {_ALIAS.get(metric, metric): raw_stats[metric] for metric in requested}
+
             toolbox.save_stat_as_csv(stats, self.outputs_folder / "tables" / f"{fname}_stats.csv")  # type: ignore
 
             df = pd.DataFrame(data=stats, index=[i])

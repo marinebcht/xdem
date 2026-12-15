@@ -340,10 +340,8 @@ def generate_terrain_attributes(
         if isinstance(reprojected, Raster):
             dem = reprojected
         else:
-            # Computed once, shared by the export and all the attributes
-            dem = reprojected.persist().dem
-        if outputs_folder_tif is not None:
-            save_dem(dem, outputs_folder_tif / "elev_reprojected.tif")
+            dem = reprojected.dem
+
     elif dem.res[0] != dem.res[1]:
         reprojected = dem.reproject(res=min(dem.res))
         dem = reprojected if isinstance(reprojected, Raster) else reprojected.dem
@@ -388,6 +386,13 @@ def generate_terrain_attributes(
 
     deferred_attributes_tiff = []
     if outputs_folder_tif is not None:
+        if target_crs is not None:
+            path = outputs_folder_tif / "elev_reprojected.tif"
+            if isinstance(dem, Raster):
+                save_dem(dem, path)
+            else:
+                deferred_attributes_tiff.append(dem.to_file(path, compute=False))
+
         for k, attr in enumerate(list_attributes):
             logging.info(f"Saving {attr} as a raster file {str(outputs_folder_tif)}/{attr}.tif)")
             path = outputs_folder_tif / f"{attr}.tif"

@@ -84,21 +84,99 @@ def test__compute_coregistration(
     ],
 )
 @pytest.mark.parametrize("dask", [False, True])
-def test__get_stats(
-    get_accuracy_inputs_test: Dict[str, Any], tmp_path: Path, stats_name: list[str], res: list[str], dask: bool
+def test__get_stats_name(
+    get_accuracy_inputs_test: Dict[str, Any],
+    tmp_path: Path,
+    stats_name: list[str],
+    res: list[str],
+    dask: bool,
 ) -> None:
-    """Test stats function."""
     user_config = get_accuracy_inputs_test
-    user_config["outputs"] = {"path": str(tmp_path)}
+    user_config["outputs"] = {"path": str(tmp_path), "level": 1, "generate_pdf": False}
+    user_config["coregistration"] = {"process": False}
     user_config["statistics"] = stats_name
+    user_config["execution"] = {"backend": "dask", "chunks": {"raster": [40, 40]}} if dask else None
     workflows = Accuracy(user_config)
+    workflows.run()
 
-    path = xdem.examples.get_path_test("longyearbyen_tba_dem")
-    dem = xdem.open_dem(path, chunks={"x": 40, "y": 40}) if dask else xdem.DEM(path)
-    stats_gt = dem.dem.get_stats(stats_name) if dask else dem.get_stats(stats_name)
+    expected = {_ALIAS.get(metric, metric): workflows.stats[metric] for metric in stats_name}
+    actual = pd.read_csv(tmp_path / "tables" / "diff_elev_without_coreg_stats.csv")
+    assert list(actual.columns) == list(dict.fromkeys(res))
+    np.testing.assert_allclose(actual.iloc[0].to_numpy(), list(expected.values()), equal_nan=True)
 
-    assert list(set(workflows._stats(dem).keys())) == list(set(res))  # type: ignore
-    assert workflows._stats(dem) == {_ALIAS.get(k, k): v for k, v in stats_gt.items()}
+
+@pytest.mark.parametrize("process", [False, True])
+@pytest.mark.parametrize("dask", [False, True])
+def test_stats(
+    get_accuracy_inputs_test: Dict[str, Any],
+    tmp_path: Path,
+    process: bool,
+    dask: bool,
+) -> None:
+    """Validate statistics CSVs against exported rasters, with and without coregistration."""
+    config = get_accuracy_inputs_test
+    config["outputs"] = {"path": str(tmp_path), "level": 2, "generate_pdf": False}
+    config["coregistration"] = {"process": process}
+    config["execution"] = {"backend": "dask", "chunks": {"raster": [40, 40]}} if dask else None
+    config["statistics"] = ["mean", "std", "median", "nmad"]
+    metrics = config["statistics"]
+    workflow = Accuracy(config)
+    workflow.run()
+
+    def check_stats(csv_path: Path, raster_path: Path) -> None:
+        """Reopen the TIFF with the same backend and chunks used to compute the CSV."""
+        dem = xdem.open_dem(raster_path, chunks={"x": 40, "y": 40}).dem if dask else xdem.DEM(raster_path)
+        stats = dem.stats(metrics)
+        expected = pd.DataFrame([{_ALIAS[metric]: stats[metric] for metric in metrics}])
+        actual = pd.read_csv(csv_path)
+        pd.testing.assert_frame_equal(actual, expected, check_dtype=False, check_exact=False, rtol=1e-7, atol=0)
+
+    to_verify = [
+        ("reference_elev", "reference_elev_reprojected.tif"),
+        ("to_be_aligned_elev", "to_be_aligned_elev_reprojected.tif"),
+    ]
+
+    if process:
+        to_verify.extend(
+            [
+                ("aligned_elev", "aligned_elev.tif"),
+                ("diff_elev_before_coreg", "diff_elev_before_coreg_map.tif"),
+                ("diff_elev_after_coreg", "diff_elev_after_coreg_map.tif"),
+            ]
+        )
+    else:
+        to_verify.append(("diff_elev_without_coreg", "diff_elev_without_coreg_map.tif"))
+
+    for name, raster_filename in to_verify:
+        check_stats(tmp_path / "tables" / f"{name}_stats.csv", tmp_path / "rasters" / raster_filename)
+
+
+@pytest.mark.parametrize("dask", [False, True])
+@pytest.mark.parametrize("requested", [None, ["median", "min"], ["mean", "median", "nmad"]])
+def test_stats_reuses_computed_metrics(
+    get_accuracy_inputs_test: Dict[str, Any],
+    tmp_path: Path,
+    dask: bool,
+    requested: list[str] | None,
+) -> None:
+    """Export only requested difference metrics while retaining metrics needed by plots."""
+    config = get_accuracy_inputs_test
+    config["outputs"] = {"path": str(tmp_path), "level": 1, "generate_pdf": False}
+    config["coregistration"] = {"process": False}
+    config["execution"] = {"backend": "dask", "chunks": {"raster": [40, 40]}} if dask else None
+    config["statistics"] = requested
+    workflow = Accuracy(config)
+    metrics = list(dict.fromkeys(["min", "max", "nmad", "median"] + (requested or [])))
+    workflow.run()
+    assert set(workflow.stats) == set(metrics)
+    csv_path = tmp_path / "tables" / "diff_elev_without_coreg_stats.csv"
+    if requested is None:
+        assert not csv_path.exists()
+    else:
+        expected = {_ALIAS.get(metric, metric): workflow.stats[metric] for metric in requested}
+        actual = pd.read_csv(csv_path)
+        assert list(actual.columns) == list(expected)
+        np.testing.assert_allclose(actual.iloc[0].to_numpy(), list(expected.values()), equal_nan=True)
 
 
 @pytest.mark.parametrize("level", [1, 2])
