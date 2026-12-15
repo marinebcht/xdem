@@ -28,6 +28,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Callable, Dict, ParamSpec, TypeVar, Union
 
+import dask
 import geoutils as gu
 import numpy as np
 from geoutils import Raster
@@ -336,7 +337,11 @@ def generate_terrain_attributes(
     if target_crs is not None:
         target_transform, _, _ = calculate_default_transform(dem.crs, target_crs, dem.width, dem.height, *dem.bounds)
         reprojected = dem.reproject(crs=target_crs, res=abs(target_transform.a))
-        dem = reprojected if isinstance(reprojected, Raster) else reprojected.dem
+        if isinstance(reprojected, Raster):
+            dem = reprojected
+        else:
+            # Computed once, shared by the export and all the attributes
+            dem = reprojected.persist().dem
         if outputs_folder_tif is not None:
             save_dem(dem, outputs_folder_tif / "elev_reprojected.tif")
     elif dem.res[0] != dem.res[1]:
@@ -379,20 +384,22 @@ def generate_terrain_attributes(
     else:
         for attr in list_attributes:
             attribute_extra = config_attributes.get(attr) or {}  # type: ignore
-            terrain = from_str_to_fun[attr]()
-            if isinstance(dem, DEM):
-                attributes.append(terrain)
-            else:
-                attributes.append(terrain.compute())
+            attributes.append(from_str_to_fun[attr]())
 
-    # Generate terrain attributes png
-    generate_terrain_attributes_png(dem, list_attributes, outputs_folder_png, attributes)
-
-    # Generate terrain attributes tif
+    deferred_attributes_tiff = []
     if outputs_folder_tif is not None:
         for k, attr in enumerate(list_attributes):
             logging.info(f"Saving {attr} as a raster file {str(outputs_folder_tif)}/{attr}.tif)")
-            save_raster(attributes[k], outputs_folder_tif / f"{attr}.tif")
+            path = outputs_folder_tif / f"{attr}.tif"
+            if isinstance(dem, Raster):
+                save_raster(attributes[k], path)
+            else:
+                deferred_attributes_tiff.append(attributes[k].rst.to_file(path, compute=False))
+
+    if not isinstance(dem, Raster):
+        attributes = dask.compute(attributes, *deferred_attributes_tiff)[0]
+
+    generate_terrain_attributes_png(dem, list_attributes, outputs_folder_png, attributes)
 
     logging.info("Terrain attributes generated")
 
